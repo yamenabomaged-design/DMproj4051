@@ -1,3 +1,10 @@
+import os
+import struct
+
+from cryptography.exceptions import InvalidTag
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey, X25519PublicKey
 
 
@@ -16,24 +23,33 @@ class MessageTextError(MessageError):
 
 
 def derive_key(my_private: X25519PrivateKey, peer_public: X25519PublicKey, msg_id: bytes) -> bytes:
-    # TODO: Validate the 16-byte message ID, exchange with X25519 and use HKDF-SHA256.
-    # TODO: Use msg_id as salt, b"MetroCrypt/v1" as info and a 32-byte output.
-    raise NotImplementedError
+    if len(msg_id) != MESSAGE_ID_BYTES:
+        raise ValueError("msg_id must be 16 bytes")
+    shared = my_private.exchange(peer_public)
+    return HKDF(algorithm=hashes.SHA256(), length=KEY_BYTES, salt=msg_id,
+                info=b"MetroCrypt/v1").derive(shared)
 
 
 def associated_data(msg_id: bytes, a: int, b: int) -> bytes:
-    # TODO: Concatenate msg_id and the two station codes encoded as >HH.
-    raise NotImplementedError
+    if len(msg_id) != MESSAGE_ID_BYTES:
+        raise ValueError("msg_id must be 16 bytes")
+    return msg_id + struct.pack(">HH", a, b)
 
 
 def seal(key: bytes, message: str, aad: bytes) -> tuple[bytes, bytes, bytes]:
-    # TODO: Encode the text as UTF-8 and generate a fresh 12-byte nonce.
-    # TODO: Encrypt with AES-256-GCM and return (nonce, ciphertext, separate 16-byte tag).
-    raise NotImplementedError
+    nonce = os.urandom(NONCE_BYTES)  # نانس تازه برای هر پیام
+    sealed = AESGCM(key).encrypt(nonce, message.encode("utf-8"), aad)
+    return nonce, sealed[:-TAG_BYTES], sealed[-TAG_BYTES:]
 
 
 def open_message(key: bytes, nonce: bytes, c: bytes, tag: bytes, aad: bytes) -> str:
-    # TODO: Check field lengths and authenticate with the original nonce, ciphertext, tag and AAD.
-    # TODO: Convert an authentication failure to MessageError, then decode authenticated UTF-8.
-    # TODO: Raise MessageTextError if the authenticated bytes are not valid UTF-8.
-    raise NotImplementedError
+    if len(key) != KEY_BYTES or len(nonce) != NONCE_BYTES or len(tag) != TAG_BYTES:
+        raise MessageError("invalid field length")
+    try:
+        plain = AESGCM(key).decrypt(nonce, c + tag, aad)
+    except InvalidTag as error:
+        raise MessageError("authentication failed") from error
+    try:
+        return plain.decode("utf-8")
+    except UnicodeDecodeError as error:
+        raise MessageTextError("message is not valid UTF-8") from error

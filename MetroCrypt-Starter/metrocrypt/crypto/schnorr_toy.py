@@ -1,30 +1,45 @@
 """Small-integer exercises for the proposal's teaching examples."""
+import hashlib
+import secrets
+
 
 
 P, Q, G = 23, 11, 2
 
 
+def _challenge(r: int, message: bytes) -> int:
+    return int.from_bytes(hashlib.sha256(bytes([r]) + message).digest(), "big") % Q
+
+
 def diffie_hellman(p: int, g: int, alpha: int, beta: int) -> tuple[int, int, int]:
-    # TODO: Compute the two public values and the shared value with modular exponentiation.
-    raise NotImplementedError
+    a, b = pow(g, alpha, p), pow(g, beta, p)
+    return a, b, pow(b, alpha, p)
 
 
 def verify_equation(p: int, q: int, g: int, y: int, r: int, e: int, s: int) -> bool:
-    # TODO: Check group and scalar ranges, then compare the two sides of the Schnorr equation.
-    raise NotImplementedError
+    if not (0 < y < p and 0 < r < p and 0 <= e < q and 0 <= s < q):
+        return False
+    if pow(y, q, p) != 1 or pow(r, q, p) != 1:
+        return False
+    return pow(g, s, p) == r * pow(y, e, p) % p
 
 
 class ToySigner:
     def __init__(self, x: int):
-        # TODO: Validate the toy private scalar, set the public value and track unused toy nonces.
-        raise NotImplementedError
+        if type(x) is not int or not 0 < x < Q:
+            raise ValueError("private scalar must be in 1..q-1")
+        self._x = x
+        self.y = pow(G, x, P)
+        self._unused = list(range(1, Q))
 
     def sign(self, message: bytes) -> tuple[int, int]:
-        # TODO: Reserve a fresh toy nonce, hash the commitment and message to form the challenge.
-        # TODO: Build the response and fail clearly once the finite nonce pool has been used up.
-        raise NotImplementedError
+        if not self._unused:
+            raise RuntimeError("no unused nonce left")
+        k = self._unused.pop(secrets.randbelow(len(self._unused)))
+        r = pow(G, k, P)
+        return r, (k + self._x * _challenge(r, message)) % Q
 
 
 def verify(y: int, message: bytes, signature: tuple[int, int]) -> bool:
-    # TODO: Rebuild the challenge and verify the commitment and response.
-    raise NotImplementedError
+    r, s = signature
+    return verify_equation(P, Q, G, y, r, _challenge(r, message), s)

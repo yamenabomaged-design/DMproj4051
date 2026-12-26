@@ -3,6 +3,8 @@
 from dataclasses import dataclass
 from enum import Enum
 
+from .schnorr_toy import G, P, Q, verify_equation
+
 @dataclass(frozen=True)
 class ToyTranscript:
     """Public commitment r, explicit teaching challenge e, and response s."""
@@ -26,9 +28,14 @@ def verify_transcript(y: int, transcript: ToyTranscript) -> bool:
     the result of the existing Schnorr verification equation for valid
     inputs. An explicit challenge models the guide's numeric example.
     """
-    # TODO: Check the fixed group's public elements and scalar ranges.
-    # TODO: Delegate equation checking to schnorr_toy.verify_equation.
-    raise NotImplementedError
+    values = (y, transcript.r, transcript.e, transcript.s)
+    if any(type(v) is not int for v in values):
+        raise ValueError("values must be integers")
+    if any(not 1 < v < P or pow(v, Q, P) != 1 for v in (y, transcript.r)):
+        raise ValueError("y and r must be nonidentity subgroup elements")
+    if not (0 <= transcript.e < Q and 0 <= transcript.s < Q):
+        raise ValueError("e and s must be in 0..q-1")
+    return verify_equation(P, Q, G, y, transcript.r, transcript.e, transcript.s)
 
 
 def compare_challenges(first: int, second: int) -> tuple[int, bool]:
@@ -38,8 +45,10 @@ def compare_challenges(first: int, second: int) -> tuple[int, bool]:
     invalid operand. In the fixed prime-order group only residue 0 is
     noninvertible. The result uses public challenges only.
     """
-    # TODO: Reduce the challenge difference modulo Q and check invertibility.
-    raise NotImplementedError
+    if any(type(v) is not int or not 0 <= v < Q for v in (first, second)):
+        raise ValueError("invalid challenge")
+    d = (first - second) % Q
+    return d, d != 0  # q اول است، پس هر باقیماندهٔ ناصفر وارون دارد
 
 
 def audit_nonce_pair(y: int, first: ToyTranscript, second: ToyTranscript) -> NonceAudit:
@@ -50,6 +59,10 @@ def audit_nonce_pair(y: int, first: ToyTranscript, second: ToyTranscript) -> Non
     challenges is indistinguishable from a duplicate observation.
     An equal commitment with distinct challenges is evidence of nonce reuse.
     """
-    # TODO: Verify both transcripts before drawing a conclusion.
-    # TODO: Distinguish the three outcomes using public commitments and challenges.
-    raise NotImplementedError
+    if not (verify_transcript(y, first) and verify_transcript(y, second)):
+        raise ValueError("transcript does not verify")
+    if first.r != second.r:
+        return NonceAudit.DISTINCT_COMMITMENTS
+    if first.e == second.e:
+        return NonceAudit.INDISTINGUISHABLE
+    return NonceAudit.REUSE_EVIDENCE
