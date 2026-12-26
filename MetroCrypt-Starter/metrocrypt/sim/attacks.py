@@ -1,38 +1,49 @@
 """Local corrupted-packet fixtures for exercising defensive checks."""
 
+from dataclasses import replace
+
 from ..crypto.chain import Passport
 
 
+def _flip(data: bytes) -> bytes:
+    if not data:
+        raise ValueError("there is no bit to change")
+    return bytes([data[0] ^ 1]) + data[1:]
+
+
 def changed_timestamp(packet: Passport, index: int) -> Passport:
-    # TODO: Change a copy of one stamp's time by one second for scenario 07.
-    raise NotImplementedError
+    records = list(packet.records)
+    records[index] = replace(records[index], t_i=records[index].t_i + 1)
+    return replace(packet, records=tuple(records))
 
 
 def changed_next(packet: Passport, index: int, next_code: int) -> Passport:
-    # TODO: Replace the selected next code in a sample for scenario 08.
-    raise NotImplementedError
+    records = list(packet.records)
+    records[index] = replace(records[index], next=next_code)
+    return replace(packet, records=tuple(records))
 
 
 def remove_stamp(packet: Passport, index: int) -> Passport:
-    # TODO: Remove one stamp from a copy for scenarios 09 and 10.
-    raise NotImplementedError
+    records = list(packet.records)
+    del records[index]
+    return replace(packet, records=tuple(records))
 
 
 def swap_stamps(packet: Passport, first: int, second: int) -> Passport:
-    # TODO: Return a copy with two stamps exchanged for scenario 11.
-    raise NotImplementedError
+    records = list(packet.records)
+    records[first], records[second] = records[second], records[first]
+    return replace(packet, records=tuple(records))
 
 
 def invalid_stamp_signature(packet: Passport, index: int) -> Passport:
-    # TODO: Prepare a stamp with an invalid signature for scenario 12.
-    raise NotImplementedError
+    records = list(packet.records)
+    records[index] = replace(records[index], sig_i=_flip(records[index].sig_i))
+    return replace(packet, records=tuple(records))
 
 
 def damaged_ciphertext(packet: Passport) -> Passport:
-    # TODO: Flip one ciphertext bit in a sample for scenario 13.
-    raise NotImplementedError
+    return replace(packet, header=replace(packet.header, C=_flip(packet.header.C)))
 
 
 def damaged_tag(packet: Passport) -> Passport:
-    # TODO: Flip one tag bit in a sample for scenario 14.
-    raise NotImplementedError
+    return replace(packet, header=replace(packet.header, tag=_flip(packet.header.tag)))
