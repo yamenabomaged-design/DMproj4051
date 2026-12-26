@@ -1,0 +1,15 @@
+name: tests
+on: [push, workflow_dispatch]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: MetroCrypt-Starter
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install "cryptography>=42" "networkx>=3.2" "pytest>=8,<10"
+      - run: python -m pytest -q -o "python_files=test_*.py bonus_*.py"
